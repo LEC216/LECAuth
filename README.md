@@ -12,7 +12,9 @@ LECM 服务器身份验证系统。面向固定 Horizon 41bdb7d 与 Mod API 11 �
 - 昵称规范化、撤销、换绑、单账号单在线连接、连接容量与按 IP/全局登录限速。
 - 独立服务端白名单持久化（原子写入、严格校验、损坏或缺失不自动放行）。
 
-代码测试：`cargo test --locked`（Rust 1.95）。测试使用临时证书、临时公钥与模拟握手，不连接实际生产服务器。
+另有 Unix 平台真实 TCP/TLS 传输原型，供固定引擎接入；仍未接入 Minecraft。
+
+代码测试：`cargo test --locked`（Rust 1.95）。测试使用临时证书、临时公钥、内存握手和实际本机 TCP 双向流量，不连接实际生产服务器。
 
 LECAuth 不替代 Microsoft 正版账户验证。Horizon 现有 Wasm 事件不具备安全的登录前拦截能力，后续需适配固定引擎宿主；不能将这份核心当作已经可运行的模组。见 [宿主接入与安全边界](docs/HOST_INTEGRATION.md) 和 [项目状态](PROJECT_STATE.md)。
 

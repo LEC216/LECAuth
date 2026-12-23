@@ -1,5 +1,10 @@
 # LECAuth 项目状态
 
+## 2026-12-24 01:18 · 真实 TCP 传输原型
+
+- 实现 Unix 单 TLS I/O 所有者，私有 socket pair 为游戏读写线程提供阻塞可克隆 I/O；不开放明文监听，poll 事件驱动、固定缓冲、绝对握手超时。限定 TLS 1.3。真实本机 TCP 认证及双向各 512 KiB、主动断开、超时、明文拒绝测试通过；完整测试 19 项，全双工额外重复 10 次。
+- 下一步接入固定 Horizon Connection/Stream、serve_login 与 net.rs CustomQuery，保留既有正版/离线/转发语义，受保护入口拒绝未认证。尚未实际进入 Minecraft 或真机，尚无可安装模组。
+
 ## 2026-12-24 · 认证核心研发预览
 
 - 当前项目四，公开仓库 LEC216/LECAuth。参考 AuthMe (device+key) 的功能需求，采用独立实现；不复制 GPL 源码。引擎保持固定 Horizon 41bdb7d7c8aa518970ffbe54736bea37b8337c68、LECM Mod API 11、Minecraft Java 26.3。

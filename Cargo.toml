@@ -11,5 +11,8 @@ getrandom = "=0.3.4"
 zeroize = "=1.8.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["event"] }
+
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }

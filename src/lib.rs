@@ -9,6 +9,8 @@ use std::{
 use zeroize::Zeroize;
 pub mod allowlist;
 pub mod limiter;
+#[cfg(unix)]
+pub mod transport;
 
 const DOMAIN: &[u8] = b"LECAuth\0device-proof\0v1\0";
 pub const VERSION: u8 = 1;

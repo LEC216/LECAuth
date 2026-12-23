@@ -144,3 +144,137 @@ fn wrong_certificate_or_hostname_never_authenticates() {
     let (cc, sc) = configs(true);
     assert!(handshake(cc, sc, "wrong.test").is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn real_tcp_private_pipe_full_duplex_and_proof() {
+    use lecauth_core::transport::SecureConnection;
+    use std::{
+        io::{Read, Write},
+        net::{Shutdown, TcpListener, TcpStream},
+        thread,
+        time::Duration,
+    };
+    let (cc, sc) = configs(true);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let serverid = new_server_id().unwrap();
+    let key = DeviceKey::generate_ephemeral().unwrap();
+    let pk = key.public_key();
+    let server = thread::spawn(move || {
+        let (tcp, _) = listener.accept().unwrap();
+        let (mut io, binding) = SecureConnection::server(
+            tcp,
+            ServerConnection::new(sc).unwrap(),
+            Instant::now() + Duration::from_secs(5),
+        )
+        .unwrap()
+        .into_parts();
+        io.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        io.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut gate = ServerGate::new(serverid, 4, 4).unwrap();
+        gate.authorize("Alice", pk).unwrap();
+        let id = new_connection_id().unwrap();
+        assert!(!gate.is_admitted(id));
+        let challenge = gate
+            .begin(id, "Alice", Some(binding), Instant::now())
+            .unwrap()
+            .encode();
+        io.write_all(&[challenge.len() as u8]).unwrap();
+        io.write_all(&challenge).unwrap();
+        let mut proof = [0; 64];
+        io.read_exact(&mut proof).unwrap();
+        gate.finish(id, &proof, Instant::now()).unwrap();
+        assert!(gate.is_admitted(id));
+        io.write_all(&[1]).unwrap();
+        let mut writer = io.try_clone().unwrap();
+        let sent = thread::spawn(move || writer.write_all(&vec![0x5a; 512 * 1024]).unwrap());
+        let mut received = vec![0; 512 * 1024];
+        io.read_exact(&mut received).unwrap();
+        assert!(received.iter().all(|&b| b == 0xa5));
+        sent.join().unwrap();
+        let mut ack = [0; 1];
+        io.read_exact(&mut ack).unwrap();
+        assert_eq!(ack, [0x66]);
+        gate.disconnect(id);
+        io.shutdown(Shutdown::Both).unwrap();
+        assert!(!gate.is_admitted(id));
+    });
+    let tcp = TcpStream::connect(addr).unwrap();
+    let (mut io, binding) = SecureConnection::client(
+        tcp,
+        ClientConnection::new(cc, ServerName::try_from("lecauth.test").unwrap()).unwrap(),
+        Instant::now() + Duration::from_secs(5),
+    )
+    .unwrap()
+    .into_parts();
+    io.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    io.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut len = [0; 1];
+    io.read_exact(&mut len).unwrap();
+    let mut bytes = vec![0; len[0] as usize];
+    io.read_exact(&mut bytes).unwrap();
+    let challenge = Challenge::decode(&bytes).unwrap();
+    let proof = key.sign(&challenge, serverid, "Alice", &binding).unwrap();
+    io.write_all(&proof).unwrap();
+    let mut ok = [0; 1];
+    io.read_exact(&mut ok).unwrap();
+    assert_eq!(ok, [1]);
+    let mut writer = io.try_clone().unwrap();
+    let sent = thread::spawn(move || writer.write_all(&vec![0xa5; 512 * 1024]).unwrap());
+    let mut received = vec![0; 512 * 1024];
+    io.read_exact(&mut received).unwrap();
+    assert!(received.iter().all(|&b| b == 0x5a));
+    sent.join().unwrap();
+    io.write_all(&[0x66]).unwrap();
+    server.join().unwrap();
+    let mut tail = [0; 1];
+    assert_eq!(io.read(&mut tail).unwrap(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn actual_socket_tls_deadline_and_plain_peer_refused() {
+    use lecauth_core::transport::SecureConnection;
+    use std::{
+        io::Write,
+        net::{TcpListener, TcpStream},
+        thread,
+        time::Duration,
+    };
+    let (_, sc) = configs(true);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (tcp, _) = listener.accept().unwrap();
+        let start = Instant::now();
+        let result = SecureConnection::server(
+            tcp,
+            ServerConnection::new(sc).unwrap(),
+            start + Duration::from_millis(150),
+        );
+        assert!(result.is_err());
+        assert!(start.elapsed() < Duration::from_secs(2));
+    });
+    let tcp = TcpStream::connect(addr).unwrap();
+    server.join().unwrap();
+    drop(tcp);
+
+    let (_, sc) = configs(true);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (tcp, _) = listener.accept().unwrap();
+        assert!(
+            SecureConnection::server(
+                tcp,
+                ServerConnection::new(sc).unwrap(),
+                Instant::now() + Duration::from_secs(1)
+            )
+            .is_err()
+        );
+    });
+    let mut tcp = TcpStream::connect(addr).unwrap();
+    tcp.write_all(b"plain minecraft connection").unwrap();
+    server.join().unwrap();
+}
