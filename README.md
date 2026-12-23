@@ -1,11 +1,19 @@
 # LECAuth
 
-LECM 服务器身份验证系统。面向采用 Horizon Rust 引擎的 LECM 客户端与服务器，计划提供独立的、跨 iOS 与 Android 的 Wasm 认证组件。
+LECM 服务器身份验证系统。面向固定 Horizon 41bdb7d 与 Mod API 11 的 LECM iOS、Android 和服务端。独立实现，参考 [AuthMe (device + key)](https://github.com/roman25565/authme-horizon) 的功能需求，不复制其 GPL 代码。
 
-## 项目阶段
+## 当前阶段
 
-方案设计中，尚未发布可用版本。目标是验证服务器上的玩家身份、防止冒用昵称，并在认证完成之前由服务端限制玩家交互。LECAuth 不替代 Microsoft 正版账户认证。
+**研发预览，仅认证核心，不是可直接安装的 .hmod 或服务器发行包。**
 
-参考项目：[AuthMe (device + key)](https://github.com/roman25565/authme-horizon)（GPL-3.0-only）。本项目仅参考需求和产品机制，采用独立实现；不直接复制第三方原生模组代码。
+- 管理员预授权昵称和每服独立设备公钥；未授权不自动注册。
+- Ed25519 设备签名、随机一次性挑战、30 秒过期、连接绑定、重放拒绝。
+- TLS 1.3 握手后的出口密钥绑定：必须使用验证过服务器证书及域名的加密连接贯穿游戏会话。不能退回明文 TCP。
+- 昵称规范化、撤销、换绑、单账号单在线连接、连接容量与按 IP/全局登录限速。
+- 独立服务端白名单持久化（原子写入、严格校验、损坏或缺失不自动放行）。
 
-进度与关键决定见 [PROJECT_STATE.md](PROJECT_STATE.md)。实际部署的密钥、玩家身份数据、凭据和日志不应提交到公开仓库。
+代码测试：`cargo test --locked`（Rust 1.95）。测试使用临时证书、临时公钥与模拟握手，不连接实际生产服务器。
+
+LECAuth 不替代 Microsoft 正版账户验证。Horizon 现有 Wasm 事件不具备安全的登录前拦截能力，后续需适配固定引擎宿主；不能将这份核心当作已经可运行的模组。见 [宿主接入与安全边界](docs/HOST_INTEGRATION.md) 和 [项目状态](PROJECT_STATE.md)。
+
+不得将真实服务器或客户端密钥、玩家身份、凭据和日志提交至公开仓库。
