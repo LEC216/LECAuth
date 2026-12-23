@@ -1,0 +1,17 @@
+/target/
+**/target/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.db
+*.sqlite
+*.sqlite3
+*.log
+/config/
+/data/
+/secrets/
+/runtime/
