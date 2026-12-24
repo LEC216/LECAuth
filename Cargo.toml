@@ -10,6 +10,7 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std
 getrandom = "=0.3.4"
 zeroize = "=1.8.2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["event"] }

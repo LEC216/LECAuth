@@ -2,6 +2,7 @@
 //! The host MUST authenticate the encrypted transport, obtain the exporter from
 //! that same live connection, and gate admission and gameplay on this core.
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
@@ -68,6 +69,23 @@ impl TransportBinding {
         let exporter = c
             .export_keying_material([0; 32], EXPORTER_LABEL, None)
             .map_err(|_| Error::MissingBinding)?;
+        Self::from_verified_exporter(exporter)
+    }
+    /// Bind to the 16-byte Minecraft online-mode AES session secret. This is
+    /// only valid after the host has completed the normal authenticated
+    /// online-mode RSA/session exchange; it MUST NOT be used for offline-mode,
+    /// proxy-forwarded or plaintext connections. It is a compatibility bridge
+    /// for fixed Horizon, not a replacement for TLS 1.3.
+    pub fn from_minecraft_session_secret(
+        mut secret: [u8; 16], server: ServerId,
+    ) -> Result<Self, Error> {
+        if secret == [0; 16] || server == [0; 32] { return Err(Error::MissingBinding); }
+        let mut h = Sha256::new();
+        h.update(b"LECAuth\0minecraft-online-session-binding\0v1\0");
+        h.update(server);
+        h.update(secret);
+        secret.zeroize();
+        let exporter: [u8; 32] = h.finalize().into();
         Self::from_verified_exporter(exporter)
     }
     fn from_verified_exporter(mut exporter: [u8; 32]) -> Result<Self, Error> {

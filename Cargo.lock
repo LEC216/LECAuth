@@ -296,6 +296,7 @@ dependencies = [
  "rcgen",
  "rustix",
  "rustls",
+ "sha2",
  "zeroize",
 ]
 

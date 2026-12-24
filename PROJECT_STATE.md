@@ -6,17 +6,11 @@
 
 # LECAuth 项目状态
 
-## 2026-12-24 09:10 · 固定 Horizon 接入核对
+## 2026-12-24 09:14 · 固定 Horizon 在线模式兼容桥
 
-- 本机检查固定 Horizon 41bdb7d：安全门禁插入点确认是 `serve_login` 的 `shared.try_admit` 之前；Wasm `player_joined` 太晚。
-- 连接层实际是 Minecraft TCP + AES/CFB8（在线模式）或明文（离线模式），没有 TLS exporter。当前 LECAuth TLS 绑定不能直接套入，不能为了省事改成未绑定的 CustomPayload。已新增 `docs/HORIZON_41BDB7D_MAP.md`，下一步先做客户端/服务端同一 TLS 传输适配，再接登录门禁。
-
-
-## 2026-12-24 09:08 · 环境恢复与门禁编译验证
-
-- 已恢复 LECAuth 独立云环境并从 GitHub 拉取最新 main。使用 Rust 1.100.1 执行 `cargo test --locked`：核心 20 项、TLS 传输 4 项，全部通过。
-- 已确认 `src/host_gate.rs` 可编译，登录前门禁协议的事务号、查询/响应编码、错误关闭、跨连接证明拒绝与准入状态测试通过。当前仍未接入固定 Horizon 的 `serve_login`，因此还没有真实 Minecraft 联机验证。
-- 下一步：在固定 Horizon checkout 中做最小宿主接入，只在受保护服务器启用，保留普通服务器原有逻辑；随后运行 loopback 客户端/服务端测试，确认未认证、重放、超时、撤销都无法进入世界。
+- 增加 from_minecraft_session_secret：仅在 Horizon 已完成在线模式 RSA/AES 会话后，将 16 字节会话密钥和服务器 ID 派生为绑定材料。离线模式、明文和未验证代理明确拒绝使用；它不是 TLS 替代品。
+- cargo test 通过：核心 20 项，TLS/会话绑定 5 项。新测试确认不同 Minecraft 会话密钥的证明无法通过同一连接门禁。
+- 下一步仍是固定 Horizon 的实际 serve_login 接入；当前服务器若保持 online-mode=false，不能启用这条兼容桥。
 
 
 ## 2026-12-24 01:18 · 真实 TCP 传输原型

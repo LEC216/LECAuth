@@ -10,6 +10,10 @@
 - [net.rs](https://github.com/Jotspot/horizon-ios/blob/41bdb7d7c8aa518970ffbe54736bea37b8337c68/crates/horizon-client/src/net.rs#L651-L660)：当前客户端对 CustomQuery 默认返回 None。只为明确配置的 LECAuth 服务器适配专用认证频道，其他频道原语义不改。
 - [connection.rs](https://github.com/Jotspot/horizon-ios/blob/41bdb7d7c8aa518970ffbe54736bea37b8337c68/crates/horizon-protocol/src/connection.rs#L108-L166)：TCP/Pipe 分开的阻塞 I/O 可克隆，游戏期拆成读写线程。TLS 状态必须由同一真实连接连续持有；不能简单双向分别创建 TLS，也不能持有粗粒度 TLS 锁阻塞读导致写死锁。需实现单 TLS I/O 所有者、有限缓冲、读写背压、关闭和绝对超时的适配，再用于登录/配置/整个 play 阶段。
 
+## 固定 Horizon 在线模式兼容桥
+
+from_minecraft_session_secret 只适用于 Horizon 已完成正常在线模式 RSA/AES 会话的连接，使用服务器随机 ID 和 16 字节会话密钥派生绑定。它能防止跨会话重放，但不适用于 online-mode=false、明文连接或未经验证的代理，也不能宣称达到 TLS 1.3 的信道安全。受保护部署应优先使用真实 TLS 传输。
+
 ## 握手约束
 
 1. 管理员在受控路径初始化持久化 allowlist，生成稳定随机 server_id、服务端证书，分发真实可信证书/CA、预期域名及 server_id。私钥不得通过游戏聊天或普通配置共享。
@@ -28,3 +32,4 @@
 核心用真实 rustls TLS 1.3（测试内存字节管道）证明同连接 exporter 可认证、两个不同 TLS 连接的签名实时转发被拒、错误证书/主机名拒绝。完整游戏网络 I/O、服务端真实登录前拦截、平台密钥存储、注册管理 UI、管理员换绑流程、真实 PixelCloud/手机联机尚未接入或验证。不得将普通离线模式的明文连接当做可信连接，不能宣称独立核心已可防止游戏中的所有攻击。
 
 后续先将传输原型接入固定源代码的 Connection/Stream 与登录前 hook，并使用真实引擎本地客户端/服务器测试：无组件、错误证书、缺失查询、重放、错误密钥、超时、限速、撤销、重启、断开、非受保护服务器回归。再接入 iOS/安卓安全凭据和 UI，保持引擎与客户端功能一致。在这些完成前不发正式 .hmod，不部署生产。
+
