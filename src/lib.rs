@@ -102,7 +102,7 @@ impl TransportBinding {
             return Err(Error::MissingBinding);
         }
         let mut h = Sha256::new();
-        h.update(b"LECAuth\\0offline-binding\\0v1\\0");
+        h.update(b"LECAuth\0offline-binding\0v1\0");
         h.update(server);
         h.update(connection);
         Self::from_verified_exporter(h.finalize().into())
