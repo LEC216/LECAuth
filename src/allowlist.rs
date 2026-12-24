@@ -240,4 +240,63 @@ mod test {
         assert!(Allowlist::load(&file).is_err());
         fs::remove_dir_all(path).unwrap();
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn first_device_binding_can_be_persisted_and_reloaded() {
+        let path = std::env::temp_dir().join(format!(
+            "lecauth-binding-{:032x}",
+            u128::from_be_bytes(new_connection_id().unwrap())
+        ));
+        fs::create_dir(&path).unwrap();
+        let file = path.join("bindings.bin");
+        let mut list = Allowlist::initialize().unwrap();
+        let first = DeviceKey::from_seed(&mut [3; 32]);
+        let second = DeviceKey::from_seed(&mut [4; 32]);
+        let now = std::time::Instant::now();
+        let mut gate = ServerGate::new(list.server_id(), 4, 4).unwrap();
+        let challenge = gate
+            .begin_open(
+                new_connection_id().unwrap(),
+                "Alice",
+                Some(crate::TransportBinding::from_verified_exporter([7; 32]).unwrap()),
+                now,
+            )
+            .unwrap();
+        let connection = challenge.connection;
+        let binding = crate::TransportBinding::from_verified_exporter([7; 32]).unwrap();
+        let proof = first
+            .sign(&challenge, list.server_id(), "Alice", &binding)
+            .unwrap();
+        gate.finish_with_key(connection, first.public_key(), &proof, now)
+            .unwrap();
+        list.authorize("Alice", gate.bound_key("Alice").unwrap().unwrap())
+            .unwrap();
+        list.save_atomic(&file).unwrap();
+
+        let restored = Allowlist::load(&file).unwrap();
+        let mut after = restored.make_gate(4, 4).unwrap();
+        let next = crate::new_connection_id().unwrap();
+        let challenge = after
+            .begin(
+                next,
+                "Alice",
+                Some(crate::TransportBinding::from_verified_exporter([8; 32]).unwrap()),
+                now,
+            )
+            .unwrap();
+        let wrong = second
+            .sign(
+                &challenge,
+                restored.server_id(),
+                "Alice",
+                &crate::TransportBinding::from_verified_exporter([8; 32]).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            after.finish_with_key(next, second.public_key(), &wrong, now),
+            Err(Error::NotAuthorized)
+        );
+        fs::remove_dir_all(path).unwrap();
+    }
 }
