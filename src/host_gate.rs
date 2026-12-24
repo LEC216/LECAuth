@@ -137,6 +137,16 @@ impl LoginGate {
         self.phases.insert(c, Phase::AwaitingProof);
         Ok(AuthQuery::from_challenge(&challenge))
     }
+    /// Start an open-admission login on the fixed offline-mode transport.
+    pub fn begin_offline(
+        &mut self,
+        c: ConnectionId,
+        account: &str,
+        now: Instant,
+    ) -> Result<AuthQuery, GateError> {
+        let binding = TransportBinding::from_offline_parts(self.core.server, c)?;
+        self.begin(c, account, Some(binding), now)
+    }
     /// Consumes the pending proof exactly once. Any failure removes the session.
     pub fn answer(
         &mut self,
