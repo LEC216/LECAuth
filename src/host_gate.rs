@@ -169,6 +169,11 @@ impl LoginGate {
     pub fn is_admitted(&self, c: ConnectionId) -> bool {
         self.phases.get(&c) == Some(&Phase::Admitted) && self.core.is_admitted(c)
     }
+    /// Host calls this after a successful answer and atomically stores the
+    /// returned key in the durable device-binding table.
+    pub fn bound_key(&self, account: &str) -> Result<Option<crate::PublicKey>, GateError> {
+        self.core.bound_key(account).map_err(GateError::Core)
+    }
     pub fn disconnect(&mut self, c: ConnectionId) {
         self.phases.remove(&c);
         self.core.disconnect(c)

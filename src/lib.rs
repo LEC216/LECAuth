@@ -476,6 +476,12 @@ impl ServerGate {
                 .is_some_and(|k| k.to_bytes() == a.key)
         })
     }
+    /// Returns the current device binding so the trusted host can persist a
+    /// first-login binding atomically. Never expose this to the game client.
+    pub fn bound_key(&self, account: &str) -> Result<Option<PublicKey>, Error> {
+        let account = normalize_account(account)?;
+        Ok(self.keys.get(&account).map(|key| key.to_bytes()))
+    }
     /// Invoke on every close (including error paths); new physical connections
     /// always receive new random IDs.
     pub fn disconnect(&mut self, connection: ConnectionId) {
