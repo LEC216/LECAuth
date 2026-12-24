@@ -1,3 +1,9 @@
+## 2026-12-24 08:45 · 登录前门禁协议
+
+- 新增 `src/host_gate.rs`：固定频道 `lecauth:device_proof`、严格版本/事务号/长度校验、一次性响应、错误即销毁连接状态；`LoginGate::begin` 必须在真实 Hello 和 TLS exporter 之后调用，`is_admitted` 通过前才允许宿主进入世界。
+- 新增 5 项门禁测试：查询往返、错误事务号关闭且不可重试、空响应关闭、缺 TLS 绑定/重复连接拒绝、跨连接证明拒绝。该层仍是宿主适配器，不等于已接入 Horizon。
+- 最新提交：`a56bcb70a6f905086e9fbc1da3a929126632e927`。尚未在独立 LECAuth 环境或固定 Horizon checkout 编译；下一步是把它接入 `serve_login` / `login_and_configure`，并在真实 loopback 客户端-服务器上验证未认证玩家不能进入世界。
+
 # LECAuth 项目状态
 
 ## 2026-12-24 01:18 · 真实 TCP 传输原型
