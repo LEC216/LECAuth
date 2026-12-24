@@ -4,6 +4,12 @@
 - 新增 5 项门禁测试：查询往返、错误事务号关闭且不可重试、空响应关闭、缺 TLS 绑定/重复连接拒绝、跨连接证明拒绝。该层仍是宿主适配器，不等于已接入 Horizon。
 - 最新提交：`a56bcb70a6f905086e9fbc1da3a929126632e927`。尚未在独立 LECAuth 环境或固定 Horizon checkout 编译；下一步是把它接入 `serve_login` / `login_and_configure`，并在真实 loopback 客户端-服务器上验证未认证玩家不能进入世界。
 
+## 2026-12-24 · 固定 Horizon 接入口复核
+
+- 已重新核对固定提交 41bdb7d7c8aa518970ffbe54736bea37b8337c68：服务端接入点是 crates/horizon-client/src/lan/conn.rs::serve_login，必须放在身份路径完成后、shared.try_admit 之前。
+- 客户端 crates/horizon-client/src/net.rs 目前对所有登录 CustomQuery 自动回空响应；要真正启用 LECAuth，必须同时增加安全密钥读取、签名和只响应 lecauth:device_proof 的逻辑，不能只改服务端。
+- 结论：LECAuth 核心已经准备好，但真实接入不是单个 .hmod 能完成的，需要固定 Horizon 的服务端登录钩子 + iOS/Android 客户端登录回包适配。下一步先做独立的 loopback 登录协议测试，再决定跨三个仓库的最小补丁范围。
+
 # LECAuth 项目状态
 
 ## 2026-12-24 · 默认开放入服与昵称设备绑定
