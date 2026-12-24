@@ -46,3 +46,9 @@
 - Rust 1.95 主机测试 17 项（包括真实 rustls TLS 握手 2 项）通过。此处的 TLS 是内存管道，不是 Minecraft 实际网络联机或真机。未修改 iOS、Android、线上服务器；未构建发行包、未发布 Release、未部署。
 - README 以及 docs/HOST_INTEGRATION.md 列出实际源代码接入点、约束和验收。普通明文 TCP 不可降级放行；后续需要全连接 TLS I/O、登录前 native hook、服务端真实生效、客户端安全存储与中文管理/提示。独立 Codex 环境未建立；目前直接开发核心，无需消耗其额度。
 - 下一步：实现全连接 TLS I/O 与 mandatory login gate，在固定引擎隔离测试环境验证未认证不得进入世界，再做双方平台的安全密钥管理和 UI。不在没有真实验证的情况下称作完成。
+
+## 2026-12-24 · 固定 Horizon 离线模式适配继续
+
+- 核心新增 `TransportBinding::from_offline_parts`、`ServerGate::begin_open_offline` 和 `LoginGate::begin_offline`，为固定 Horizon 的离线模式登录前门禁提供统一入口。
+- 这只是协议兼容桥，明确不等同 TLS/正版加密；宿主仍必须在真实登录线程中调用，并在认证通过后才允许 `try_admit`/进入世界。
+- iOS 客户端接入已写入 LECM 引擎补丁链，待 Rust/Xcode 构建和服务器宿主接线验证。
