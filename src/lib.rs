@@ -782,4 +782,17 @@ mod tests {
         assert_ne!(new_connection_id().unwrap(), new_connection_id().unwrap());
         assert_ne!(new_server_id().unwrap(), new_server_id().unwrap());
     }
+
+    #[test]
+    fn offline_binding_matches_client_derivation() {
+        let mut gate = ServerGate::new(SERVER, 4, 4).unwrap();
+        let now = Instant::now();
+        let challenge = gate.begin_open_offline(CONN, "Alice", now).unwrap();
+        let binding = TransportBinding::from_offline_challenge(&challenge.encode()).unwrap();
+        let key = key(12);
+        let proof = key.sign(&challenge, SERVER, "Alice", &binding).unwrap();
+        gate.finish_with_key(CONN, key.public_key(), &proof, now).unwrap();
+        assert!(gate.is_admitted(CONN));
+    }
+
 }
