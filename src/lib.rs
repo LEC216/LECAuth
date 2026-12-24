@@ -91,6 +91,18 @@ impl TransportBinding {
         let exporter: [u8; 32] = h.finalize().into();
         Self::from_verified_exporter(exporter)
     }
+    /// Compatibility binding for the fixed offline-mode Horizon transport.
+    /// This binds the proof to this server challenge and connection, but it is
+    /// not a replacement for TLS or Minecraft online-mode encryption.
+    pub fn from_offline_challenge(challenge: &[u8]) -> Result<Self, Error> {
+        let challenge = Challenge::decode(challenge)?;
+        let encoded = challenge.encode();
+        let mut h = Sha256::new();
+        h.update(b"LECAuth\\0offline-binding\\0v1\\0");
+        h.update(&encoded[1..33]);
+        h.update(&encoded[33..49]);
+        Self::from_verified_exporter(h.finalize().into())
+    }
     fn from_verified_exporter(mut exporter: [u8; 32]) -> Result<Self, Error> {
         if exporter == [0; 32] {
             return Err(Error::MissingBinding);
