@@ -6,6 +6,12 @@
 
 # LECAuth 项目状态
 
+## 2026-12-24 09:10 · 固定 Horizon 接入核对
+
+- 本机检查固定 Horizon 41bdb7d：安全门禁插入点确认是 `serve_login` 的 `shared.try_admit` 之前；Wasm `player_joined` 太晚。
+- 连接层实际是 Minecraft TCP + AES/CFB8（在线模式）或明文（离线模式），没有 TLS exporter。当前 LECAuth TLS 绑定不能直接套入，不能为了省事改成未绑定的 CustomPayload。已新增 `docs/HORIZON_41BDB7D_MAP.md`，下一步先做客户端/服务端同一 TLS 传输适配，再接登录门禁。
+
+
 ## 2026-12-24 09:08 · 环境恢复与门禁编译验证
 
 - 已恢复 LECAuth 独立云环境并从 GitHub 拉取最新 main。使用 Rust 1.100.1 执行 `cargo test --locked`：核心 20 项、TLS 传输 4 项，全部通过。
