@@ -287,11 +287,22 @@ fn minecraft_online_binding_is_not_offline_binding() {
     let mut gate = ServerGate::new(server_id, 4, 4).unwrap();
     gate.authorize("Alice", key.public_key()).unwrap();
     let now = Instant::now();
-    let binding = lecauth_core::TransportBinding::from_minecraft_session_secret([7; 16], server_id).unwrap();
+    let binding =
+        lecauth_core::TransportBinding::from_minecraft_session_secret([7; 16], server_id).unwrap();
     let challenge = gate.begin([3; 16], "Alice", Some(binding), now).unwrap();
-    let different = lecauth_core::TransportBinding::from_minecraft_session_secret([8; 16], server_id).unwrap();
-    let proof = key.sign(&challenge, server_id, "Alice", &different).unwrap();
-    assert_eq!(gate.finish([3; 16], &proof, now), Err(lecauth_core::Error::InvalidProof));
-    assert!(lecauth_core::TransportBinding::from_minecraft_session_secret([0; 16], server_id).is_err());
-    assert!(lecauth_core::TransportBinding::from_minecraft_session_secret([7; 16], [0; 32]).is_err());
+    let different =
+        lecauth_core::TransportBinding::from_minecraft_session_secret([8; 16], server_id).unwrap();
+    let proof = key
+        .sign(&challenge, server_id, "Alice", &different)
+        .unwrap();
+    assert_eq!(
+        gate.finish([3; 16], &proof, now),
+        Err(lecauth_core::Error::InvalidProof)
+    );
+    assert!(
+        lecauth_core::TransportBinding::from_minecraft_session_secret([0; 16], server_id).is_err()
+    );
+    assert!(
+        lecauth_core::TransportBinding::from_minecraft_session_secret([7; 16], [0; 32]).is_err()
+    );
 }

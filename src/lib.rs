@@ -9,8 +9,8 @@ use std::{
 };
 use zeroize::Zeroize;
 pub mod allowlist;
-pub mod limiter;
 pub mod host_gate;
+pub mod limiter;
 #[cfg(unix)]
 pub mod transport;
 
@@ -77,9 +77,12 @@ impl TransportBinding {
     /// proxy-forwarded or plaintext connections. It is a compatibility bridge
     /// for fixed Horizon, not a replacement for TLS 1.3.
     pub fn from_minecraft_session_secret(
-        mut secret: [u8; 16], server: ServerId,
+        mut secret: [u8; 16],
+        server: ServerId,
     ) -> Result<Self, Error> {
-        if secret == [0; 16] || server == [0; 32] { return Err(Error::MissingBinding); }
+        if secret == [0; 16] || server == [0; 32] {
+            return Err(Error::MissingBinding);
+        }
         let mut h = Sha256::new();
         h.update(b"LECAuth\0minecraft-online-session-binding\0v1\0");
         h.update(server);
