@@ -324,7 +324,11 @@ impl ServerGate {
         if self.pending.len() >= self.max_pending || self.admitted.len() >= self.max_admitted {
             return Err(Error::Capacity);
         }
-        let key = self.keys.get(&account).map(|key| key.to_bytes());
+        let key = self
+            .keys
+            .get(&account)
+            .ok_or(Error::NotAuthorized)?
+            .to_bytes();
         let challenge = Challenge {
             server: self.server,
             connection,
@@ -337,7 +341,7 @@ impl ServerGate {
             Pending {
                 challenge: challenge.clone(),
                 binding,
-                key,
+                key: Some(key),
                 expires,
             },
         );
@@ -540,7 +544,7 @@ mod tests {
             Err(Error::MissingBinding)
         );
         assert!(TransportBinding::from_verified_exporter([0; 32]).is_err());
-        gate.begin(CONN, "Bob", Some(binding(4)), now).unwrap();
+        gate.begin_open(CONN, "Bob", Some(binding(4)), now).unwrap();
         assert_eq!(gate.finish(CONN, &[1; 64], now), Err(Error::NotAuthorized));
         assert_eq!(
             gate.begin(CONN, "bad name", Some(binding(4)), now),
@@ -645,7 +649,8 @@ mod tests {
             Err(Error::NoPending)
         );
         gate.revoke("ALICE").unwrap();
-        gate.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
+        gate.begin_open(CONN, "Alice", Some(binding(4)), now)
+            .unwrap();
     }
     #[test]
     fn account_only_one_active_connection() {
@@ -667,7 +672,9 @@ mod tests {
         let c = gate.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
         let mut after = ServerGate::new(SERVER, 2, 2).unwrap();
         assert!(!after.is_admitted(CONN));
-        after.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
+        after
+            .begin_open(CONN, "Alice", Some(binding(4)), now)
+            .unwrap();
         after.authorize("Alice", k.public_key()).unwrap();
         after.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
         assert_eq!(
