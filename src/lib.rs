@@ -411,6 +411,17 @@ impl ServerGate {
         Ok(challenge)
     }
 
+    /// Open-admission variant for fixed offline-mode Horizon.
+    pub fn begin_open_offline(
+        &mut self,
+        connection: ConnectionId,
+        account: &str,
+        now: Instant,
+    ) -> Result<Challenge, Error> {
+        let binding = TransportBinding::from_offline_parts(self.server, connection)?;
+        self.begin_open(connection, account, Some(binding), now)
+    }
+
     /// One proof attempt per challenge, whether malformed, expired, invalid
     /// or successful. Any error is terminal for this connection at the host.
     pub fn finish(
