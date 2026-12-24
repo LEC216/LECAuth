@@ -231,7 +231,7 @@ impl Challenge {
 struct Pending {
     challenge: Challenge,
     binding: TransportBinding,
-    key: PublicKey,
+    key: Option<PublicKey>,
     expires: Instant,
 }
 struct Admission {
@@ -239,8 +239,9 @@ struct Admission {
     key: PublicKey,
 }
 
-/// In-memory server gate. The host loads a validated durable allowlist before
-/// enabling the protected endpoint; no implicit registration or fail-open.
+/// In-memory server gate. The host loads a validated durable device-binding
+/// table before enabling the protected endpoint. New trusted names may bind
+/// their first device after a successful proof; this is not fail-open.
 /// All state transitions must be serialized under the host's single gate lock.
 /// IP/global rate limiting, encrypted transport, durable atomic writes,
 /// connection shutdown on denial/revocation and UI are host responsibilities.
@@ -323,11 +324,7 @@ impl ServerGate {
         if self.pending.len() >= self.max_pending || self.admitted.len() >= self.max_admitted {
             return Err(Error::Capacity);
         }
-        let key = self
-            .keys
-            .get(&account)
-            .ok_or(Error::NotAuthorized)?
-            .to_bytes();
+        let key = self.keys.get(&account).map(|key| key.to_bytes());
         let challenge = Challenge {
             server: self.server,
             connection,
@@ -341,6 +338,48 @@ impl ServerGate {
                 challenge: challenge.clone(),
                 binding,
                 key,
+                expires,
+            },
+        );
+        Ok(challenge)
+    }
+
+    /// Open admission variant. A new account is bound to the first device key
+    /// that completes the proof. The host must provide a trusted account name
+    /// (online-mode identity or an equivalent authenticated launcher identity)
+    /// and persist the returned binding before admitting the player.
+    pub fn begin_open(
+        &mut self,
+        connection: ConnectionId,
+        account: &str,
+        binding: Option<TransportBinding>,
+        now: Instant,
+    ) -> Result<Challenge, Error> {
+        let binding = binding.ok_or(Error::MissingBinding)?;
+        let account = normalize_account(account)?;
+        if connection == [0; 16] {
+            return Err(Error::InvalidChallenge);
+        }
+        self.expire(now);
+        if self.pending.contains_key(&connection) || self.admitted.contains_key(&connection) {
+            return Err(Error::DuplicateConnection);
+        }
+        if self.pending.len() >= self.max_pending || self.admitted.len() >= self.max_admitted {
+            return Err(Error::Capacity);
+        }
+        let challenge = Challenge {
+            server: self.server,
+            connection,
+            nonce: random()?,
+            account,
+        };
+        let expires = now.checked_add(CHALLENGE_TTL).ok_or(Error::Expired)?;
+        self.pending.insert(
+            connection,
+            Pending {
+                challenge: challenge.clone(),
+                binding,
+                key: self.keys.get(&challenge.account).map(|key| key.to_bytes()),
                 expires,
             },
         );
@@ -362,13 +401,33 @@ impl ServerGate {
         if self.admitted.len() >= self.max_admitted {
             return Err(Error::Capacity);
         }
-        let key = self
-            .keys
-            .get(&pending.challenge.account)
-            .ok_or(Error::NotAuthorized)?;
-        if key.to_bytes() != pending.key {
-            return Err(Error::NotAuthorized);
+        self.finish_pending(connection, pending, None, proof)
+    }
+
+    /// Completes an open-admission proof. On the first successful login the
+    /// presented device key is bound to the trusted account name. Later logins
+    /// must present the same key; a different device is rejected.
+    pub fn finish_with_key(
+        &mut self,
+        connection: ConnectionId,
+        public_key: PublicKey,
+        proof: &[u8],
+        now: Instant,
+    ) -> Result<(), Error> {
+        let pending = self.pending.remove(&connection).ok_or(Error::NoPending)?;
+        if now >= pending.expires {
+            return Err(Error::Expired);
         }
+        self.finish_pending(connection, pending, Some(public_key), proof)
+    }
+
+    fn finish_pending(
+        &mut self,
+        connection: ConnectionId,
+        pending: Pending,
+        presented: Option<PublicKey>,
+        proof: &[u8],
+    ) -> Result<(), Error> {
         if self
             .admitted
             .values()
@@ -376,16 +435,34 @@ impl ServerGate {
         {
             return Err(Error::AlreadyAdmitted);
         }
+        let key_bytes = pending.key.or(presented).ok_or(Error::NotAuthorized)?;
+        if let Some(presented) = presented {
+            if pending.key.is_some_and(|bound| bound != presented) {
+                return Err(Error::NotAuthorized);
+            }
+            if self.keys.iter().any(|(name, key)| {
+                name != &pending.challenge.account && key.to_bytes() == presented
+            }) {
+                return Err(Error::DuplicateKey);
+            }
+        }
+        let key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| Error::InvalidKey)?;
+        if key.is_weak() {
+            return Err(Error::InvalidKey);
+        }
         let signature = Signature::from_slice(proof).map_err(|_| Error::InvalidProof)?;
         let mut message = pending.challenge.transcript(&pending.binding);
         let result = key.verify_strict(&message, &signature);
         message.zeroize();
         result.map_err(|_| Error::InvalidProof)?;
+        if pending.key.is_none() {
+            self.keys.insert(pending.challenge.account.clone(), key);
+        }
         self.admitted.insert(
             connection,
             Admission {
                 account: pending.challenge.account,
-                key: pending.key,
+                key: key_bytes,
             },
         );
         Ok(())
@@ -457,10 +534,8 @@ mod tests {
             Err(Error::MissingBinding)
         );
         assert!(TransportBinding::from_verified_exporter([0; 32]).is_err());
-        assert_eq!(
-            gate.begin(CONN, "Bob", Some(binding(4)), now),
-            Err(Error::NotAuthorized)
-        );
+        gate.begin(CONN, "Bob", Some(binding(4)), now).unwrap();
+        assert_eq!(gate.finish(CONN, &[1; 64], now), Err(Error::NotAuthorized));
         assert_eq!(
             gate.begin(CONN, "bad name", Some(binding(4)), now),
             Err(Error::InvalidAccount)
@@ -564,10 +639,7 @@ mod tests {
             Err(Error::NoPending)
         );
         gate.revoke("ALICE").unwrap();
-        assert_eq!(
-            gate.begin(CONN, "Alice", Some(binding(4)), now),
-            Err(Error::NotAuthorized)
-        );
+        gate.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
     }
     #[test]
     fn account_only_one_active_connection() {
@@ -589,10 +661,7 @@ mod tests {
         let c = gate.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
         let mut after = ServerGate::new(SERVER, 2, 2).unwrap();
         assert!(!after.is_admitted(CONN));
-        assert_eq!(
-            after.begin(CONN, "Alice", Some(binding(4)), now),
-            Err(Error::NotAuthorized)
-        );
+        after.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
         after.authorize("Alice", k.public_key()).unwrap();
         after.begin(CONN, "Alice", Some(binding(4)), now).unwrap();
         assert_eq!(
@@ -629,6 +698,35 @@ mod tests {
         let mut bad = c.clone();
         bad[49..81].fill(0);
         assert!(Challenge::decode(&bad).is_err());
+    }
+
+    #[test]
+    fn open_admission_binds_name_to_first_device() {
+        let mut gate = ServerGate::new(SERVER, 4, 4).unwrap();
+        let first = key(7);
+        let second = key(8);
+        let now = Instant::now();
+        let first_challenge = gate
+            .begin_open(CONN, "Alice", Some(binding(4)), now)
+            .unwrap();
+        let first_proof = first
+            .sign(&first_challenge, SERVER, "Alice", &binding(4))
+            .unwrap();
+        gate.finish_with_key(CONN, first.public_key(), &first_proof, now)
+            .unwrap();
+        gate.disconnect(CONN);
+
+        let next = [3; 16];
+        let next_challenge = gate
+            .begin_open(next, "Alice", Some(binding(5)), now)
+            .unwrap();
+        let wrong = second
+            .sign(&next_challenge, SERVER, "Alice", &binding(5))
+            .unwrap();
+        assert_eq!(
+            gate.finish_with_key(next, second.public_key(), &wrong, now),
+            Err(Error::NotAuthorized)
+        );
     }
     #[test]
     fn seed_buffer_zeroed_and_os_random_ids() {

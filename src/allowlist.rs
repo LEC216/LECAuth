@@ -1,4 +1,4 @@
-//! Server-side durable allowlist. Contains public keys only; never device
+//! Server-side durable device-binding table. Contains public keys only; never device
 //! seeds, TLS private keys or player secrets. The trusted admin must serialize
 //! writes; do not let a network player choose the path or trigger these methods.
 use crate::{Error, PublicKey, ServerGate, ServerId, new_server_id, normalize_account};

@@ -6,7 +6,7 @@ pub const AUTH_CHANNEL: &str = "lecauth:device_proof";
 const MAGIC: &[u8; 8] = b"LECAUTH\0";
 const TRANSACTION: u32 = 0x4c45_4341;
 const MAX_QUERY: usize = 8 + 1 + 4 + 2 + crate::MAX_CHALLENGE;
-const RESPONSE_LEN: usize = 8 + 1 + 4 + 64;
+const RESPONSE_LEN: usize = 8 + 1 + 4 + 32 + 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GateError {
@@ -70,12 +70,14 @@ impl AuthQuery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthResponse {
     pub transaction: u32,
+    pub public_key: crate::PublicKey,
     pub proof: Proof,
 }
 impl AuthResponse {
-    pub fn new(proof: Proof) -> Self {
+    pub fn new(public_key: crate::PublicKey, proof: Proof) -> Self {
         Self {
             transaction: TRANSACTION,
+            public_key,
             proof,
         }
     }
@@ -84,6 +86,7 @@ impl AuthResponse {
         b.extend(MAGIC);
         b.push(crate::VERSION);
         b.extend(self.transaction.to_be_bytes());
+        b.extend(self.public_key);
         b.extend(self.proof);
         b
     }
@@ -97,7 +100,8 @@ impl AuthResponse {
         }
         Ok(Self {
             transaction: tx,
-            proof: b[13..].try_into().unwrap(),
+            public_key: b[13..45].try_into().unwrap(),
+            proof: b[45..].try_into().unwrap(),
         })
     }
 }
@@ -129,7 +133,7 @@ impl LoginGate {
         if self.phases.contains_key(&c) {
             return Err(GateError::AlreadyStarted);
         }
-        let challenge = self.core.begin(c, account, binding, now)?;
+        let challenge = self.core.begin_open(c, account, binding, now)?;
         self.phases.insert(c, Phase::AwaitingProof);
         Ok(AuthQuery::from_challenge(&challenge))
     }
@@ -155,7 +159,7 @@ impl LoginGate {
                 return Err(e);
             }
         };
-        if let Err(e) = self.core.finish(c, &r.proof, now) {
+        if let Err(e) = self.core.finish_with_key(c, r.public_key, &r.proof, now) {
             self.reject(c);
             return Err(e.into());
         }
@@ -198,7 +202,7 @@ mod tests {
         let raw = q.encode().unwrap();
         assert_eq!(AuthQuery::decode(&raw).unwrap(), q);
         let ch = Challenge::decode(&q.challenge).unwrap();
-        let r = AuthResponse::new(k.sign(&ch, S, "Alice", &bind(3)).unwrap());
+        let r = AuthResponse::new(k.public_key(), k.sign(&ch, S, "Alice", &bind(3)).unwrap());
         assert!(!g.is_admitted(C));
         g.answer(C, TRANSACTION, &r.encode(), now).unwrap();
         assert!(g.is_admitted(C))
@@ -210,7 +214,7 @@ mod tests {
         let now = Instant::now();
         let q = g.begin(C, "Alice", Some(bind(3)), now).unwrap();
         let ch = Challenge::decode(&q.challenge).unwrap();
-        let r = AuthResponse::new(k.sign(&ch, S, "Alice", &bind(3)).unwrap());
+        let r = AuthResponse::new(k.public_key(), k.sign(&ch, S, "Alice", &bind(3)).unwrap());
         assert_eq!(
             g.answer(C, TRANSACTION + 1, &r.encode(), now),
             Err(GateError::WrongTransaction)
@@ -257,7 +261,7 @@ mod tests {
         let c2 = [2; 16];
         g.begin(c2, "Alice", Some(bind(3)), now).unwrap();
         let ch = Challenge::decode(&q1.challenge).unwrap();
-        let r = AuthResponse::new(k.sign(&ch, S, "Alice", &bind(3)).unwrap());
+        let r = AuthResponse::new(k.public_key(), k.sign(&ch, S, "Alice", &bind(3)).unwrap());
         assert!(g.answer(c2, TRANSACTION, &r.encode(), now).is_err());
         assert!(g.answer(C, TRANSACTION, &r.encode(), now).is_ok());
         assert!(!g.is_admitted(c2))
