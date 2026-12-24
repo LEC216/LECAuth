@@ -9,6 +9,7 @@ use std::{
 use zeroize::Zeroize;
 pub mod allowlist;
 pub mod limiter;
+pub mod host_gate;
 #[cfg(unix)]
 pub mod transport;
 
